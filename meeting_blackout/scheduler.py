@@ -125,24 +125,29 @@ class Scheduler(QObject):
         now = datetime.now(timezone.utc)
         lead = timedelta(seconds=self.cfg.lead_seconds)
         max_late = timedelta(minutes=self.cfg.max_late_minutes)
-        for m in self.meetings:  # sorted by start, so earliest wins
-            if m.key in self.dismissed:
-                continue
-            if m.start - lead <= now < m.end and now < m.start + max_late:
-                self.show_overlay(m)
-                return
+        due = [
+            m for m in self.meetings  # sorted by (start, end): earliest/shortest first
+            if m.key not in self.dismissed
+            and m.start - lead <= now < m.end
+            and now < m.start + max_late
+        ]
+        if due:
+            # Meetings starting together share one overlay and one dismissal.
+            self.show_overlay(due[0], due[1:])
 
-    def show_overlay(self, meeting: Meeting) -> None:
-        log.info("Showing overlay for %r", meeting.subject)
-        self.overlay = Overlay(meeting)
+    def show_overlay(self, meeting: Meeting, also: list[Meeting] | tuple = ()) -> None:
+        log.info("Showing overlay for %r (+%d more)", meeting.subject, len(also))
+        self.overlay = Overlay(meeting, also)
         self.overlay_key = meeting.key
-        self.overlay.closed.connect(lambda by_user, m=meeting: self._on_overlay_closed(m, by_user))
+        group = [meeting, *also]
+        self.overlay.closed.connect(lambda by_user, g=group: self._on_overlay_closed(g, by_user))
         self.overlay.show()
 
-    def _on_overlay_closed(self, meeting: Meeting, by_user: bool) -> None:
+    def _on_overlay_closed(self, group: list[Meeting], by_user: bool) -> None:
         log.info("Overlay closed (%s)", "dismissed" if by_user else "meeting ended")
-        # Either way, never show this occurrence again.
-        self.dismissed[meeting.key] = meeting.end.isoformat()
+        # Either way, never show these occurrences again.
+        for m in group:
+            self.dismissed[m.key] = m.end.isoformat()
         self._save_state()
         self.overlay = None
         self.overlay_key = None

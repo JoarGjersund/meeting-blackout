@@ -23,6 +23,9 @@ JOIN_URL_RE = re.compile(
     re.IGNORECASE,
 )
 CANCELLED_PREFIXES = ("canceled:", "cancelled:", "avlyst:")
+# Outlook "Show as" values that mark a time block rather than a meeting.
+# (TENTATIVE is kept: that's usually an invite you haven't answered yet.)
+NOT_A_MEETING_STATUSES = {"FREE", "WORKINGELSEWHERE", "OOF"}
 
 
 @dataclass(frozen=True)
@@ -68,7 +71,7 @@ def _is_relevant(ev) -> bool:
     if _text(ev, "SUMMARY").lower().startswith(CANCELLED_PREFIXES):
         return False
     busy = _text(ev, "X-MICROSOFT-CDO-BUSYSTATUS").upper()
-    if busy == "FREE" or (not busy and _text(ev, "TRANSP").upper() == "TRANSPARENT"):
+    if busy in NOT_A_MEETING_STATUSES or (not busy and _text(ev, "TRANSP").upper() == "TRANSPARENT"):
         return False
     return True
 

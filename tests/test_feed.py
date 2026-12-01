@@ -16,10 +16,12 @@ def window(day_from, day_to):
 
 def test_outlook_feed_filters_and_converts_timezones():
     meetings = parse_ics(SAMPLE.read_bytes(), *window(1, 2))
-    # Standup excluded on Dec 1 (EXDATE); cancelled, free and all-day skipped.
+    # Standup excluded on Dec 1 (EXDATE); cancelled, free, working-elsewhere,
+    # out-of-office and all-day skipped; tentative kept.
     assert [(m.subject, m.start.strftime("%H:%M")) for m in meetings] == [
         ("Design review", "12:00"),  # 13:00 W. Europe (UTC+1 in winter)
         ("UTC meeting", "15:00"),
+        ("Maybe sync", "16:00"),
     ]
     review = meetings[0]
     assert review.start.tzinfo is not None

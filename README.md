@@ -53,7 +53,7 @@ Things to know:
 - **The link is a secret.** Anyone who has it can read your calendar. The app stores it in `~/.config/meeting-blackout/config.toml` with mode 600. If it leaks, click **Reset links** on the same Outlook page.
 - **Outlook updates the published feed with a delay**, usually a few minutes but sometimes longer. A meeting booked right before it starts may be missed.
 - **Some organisations turn calendar publishing off.** If the Publish section is missing, ask IT.
-- **What gets skipped:** cancelled meetings, meetings marked *Free*, and all-day events. Outlook's feed doesn't include your RSVP, so meetings you declined still show up unless you removed them from your calendar.
+- **What gets skipped:** cancelled meetings, all-day events, and entries shown as *Free*, *Working elsewhere* or *Away* (out of office). Tentative invites are kept. Meetings that start at the same time share one blackout. Outlook's feed doesn't include your RSVP, so meetings you declined still show up unless you removed them from your calendar.
 
 ## Usage
 

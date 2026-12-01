@@ -87,6 +87,12 @@ class _ScreenWindow(QWidget):
             loc.setAlignment(Qt.AlignmentFlag.AlignCenter)
             loc.setStyleSheet("color: #aaa; font-size: 26px;")
             layout.addWidget(loc)
+        if overlay.also:
+            others = QLabel("Also now: " + " · ".join(o.subject for o in overlay.also))
+            others.setWordWrap(True)
+            others.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            others.setStyleSheet("color: #aaa; font-size: 24px; font-style: italic;")
+            layout.addWidget(others)
         layout.addSpacing(20)
         layout.addWidget(self.countdown)
         layout.addSpacing(50)
@@ -130,9 +136,10 @@ class Overlay(QObject):
 
     closed = pyqtSignal(bool)
 
-    def __init__(self, meeting: Meeting):
+    def __init__(self, meeting: Meeting, also: list[Meeting] | tuple = ()):
         super().__init__()
         self.meeting = meeting
+        self.also = list(also)  # other meetings starting at the same time
         self._windows: list[_ScreenWindow] = []
         self._timer = QTimer(self)
         self._timer.setInterval(1000)
