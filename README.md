@@ -19,11 +19,15 @@ Tested on Linux (KDE Plasma on X11). It uses Qt (PySide6), so it should also wor
 
 ## Install
 
+Download `meeting-blackout-<version>-install.tar.gz` from the latest [GitHub release](../../releases/latest), then:
+
 ```bash
-git clone https://github.com/<you>/meeting-blackout.git
-cd meeting-blackout
+tar xzf meeting-blackout-*-install.tar.gz
+cd meeting-blackout-*/
 ./install.sh
 ```
+
+You can also clone the repo and run `./install.sh` there. Re-run `install.sh` from a newer release to upgrade.
 
 This creates a virtualenv in `~/.local/share/meeting-blackout`, adds `~/.local/bin/meeting-blackout`, and installs an XDG autostart entry (`~/.config/autostart/meeting-blackout.desktop`).
 
