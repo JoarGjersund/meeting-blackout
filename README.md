@@ -27,7 +27,17 @@ sudo apt install ./meeting-blackout_*_all.deb
 
 Then **log out and back in**, or start *Meeting Blackout* from the app menu. On first run it asks for your calendar link.
 
-Upgrade by installing a newer `.deb` the same way. Uninstall with `sudo apt remove meeting-blackout`.
+### Updating
+
+The app checks GitHub for new releases at login and every 6 hours. When there is one, you get a notification, and the tray menu shows **Install update X.Y.Z…**. Clicking it:
+
+1. downloads the new `.deb` and checks it against the release's `SHA256SUMS`;
+2. installs it with `pkexec apt-get`, which shows your desktop's normal password prompt;
+3. restarts the app on the new version. If a reminder is on screen, it waits until the reminder closes.
+
+You can also use **Check for updates** in the tray, or run `meeting-blackout update` (`--check` only reports). Set `check_updates = false` in `/etc/meeting-blackout/config.toml` to turn off the automatic checks, for example if IT manages updates.
+
+Uninstall with `sudo apt remove meeting-blackout`.
 
 ### Without the .deb
 
@@ -62,9 +72,10 @@ Things to know:
 | `meeting-blackout` | Run the background app (with tray icon) |
 | `meeting-blackout set-url URL [--force]` | Check and save the ICS link |
 | `meeting-blackout list [--hours N]` | Print upcoming meetings |
+| `meeting-blackout update [--check]` | Install the latest release (`.deb` installs) |
 | `meeting-blackout test-overlay [SECONDS] [--join]` | Show the blackout for a fake meeting |
 
-Tray menu: *Set calendar URL…*, *Refresh calendar now*, *Test overlay*, *Quit*.
+Tray menu: *Set calendar URL…*, *Refresh calendar now*, *Test overlay*, *Check for updates*, *Install update…* (when one is available), *Quit*.
 
 ## How it works
 
@@ -83,6 +94,7 @@ Settings are read from `/etc/meeting-blackout/config.toml` (system defaults), th
 | `lead_seconds` | `60` | Seconds before the start to black out the screens |
 | `poll_minutes` | `5` | How often to download the feed |
 | `max_late_minutes` | `5` | Don't trigger for meetings that started longer ago than this |
+| `check_updates` | `true` | Check GitHub for new versions |
 
 The log file is `~/.local/state/meeting-blackout/meeting-blackout.log`.
 

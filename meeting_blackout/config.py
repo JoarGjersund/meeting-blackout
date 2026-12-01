@@ -49,6 +49,9 @@ ics_url = ""
 # Don't pop up the overlay for a meeting that started more than this many
 # minutes ago (e.g. when the laptop wakes up mid-meeting).
 # max_late_minutes = 5
+
+# Check GitHub for new versions (the tray icon offers to install them).
+# check_updates = true
 """
 
 
@@ -58,6 +61,7 @@ class Config:
     lead_seconds: int = 60
     poll_minutes: int = 5
     max_late_minutes: int = 5
+    check_updates: bool = True
 
 
 def ensure_config_file() -> None:
@@ -91,7 +95,7 @@ def _apply(cfg: Config, path: Path) -> None:
             if urls:  # an empty value doesn't override a lower layer
                 cfg.ics_url = urls
         else:
-            setattr(cfg, f.name, int(data[f.name]))
+            setattr(cfg, f.name, type(getattr(cfg, f.name))(data[f.name]))
 
 
 def load_config() -> Config:

@@ -12,3 +12,7 @@
 # Don't pop up the overlay for a meeting that started more than this many
 # minutes ago.
 # max_late_minutes = 5
+
+# Check GitHub for new versions (the tray icon offers to install them).
+# Set to false to manage updates centrally.
+# check_updates = true

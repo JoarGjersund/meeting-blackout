@@ -66,6 +66,29 @@ def cmd_set_url(args) -> int:
     return 0
 
 
+def cmd_update(args) -> int:
+    from . import updater
+
+    try:
+        release = updater.latest_release()
+    except updater.UpdateError as e:
+        print(f"Error: {e}", file=sys.stderr)
+        return 1
+    if not updater.is_newer(release):
+        print(f"Up to date (installed {__version__}, latest {release.version}).")
+        return 0
+    print(f"Update available: {__version__} -> {release.version}  ({release.page_url})")
+    if args.check:
+        return 0
+    try:
+        updater.update(release)
+    except updater.UpdateError as e:
+        print(f"Error: {e}", file=sys.stderr)
+        return 1
+    print(f"Installed {release.version}. Restart meeting-blackout (or log out and in) to use it.")
+    return 0
+
+
 def cmd_list(args) -> int:
     from .feed import FeedError, fetch_meetings
 
@@ -112,6 +135,7 @@ def cmd_run(args) -> int:
     from PyQt6.QtWidgets import QInputDialog, QLineEdit, QMenu, QStyle, QSystemTrayIcon
 
     from .scheduler import Scheduler
+    from .update_controller import UpdateController
 
     app = _make_app()
     log = logging.getLogger("meeting_blackout")
@@ -125,6 +149,7 @@ def cmd_run(args) -> int:
 
     cfg = load_config()
     scheduler = Scheduler(cfg)
+    updates = UpdateController(scheduler, lock)
 
     def ask_for_url() -> None:
         current = load_config().ics_url
@@ -158,16 +183,34 @@ def cmd_run(args) -> int:
             act = QAction(text, menu)
             act.triggered.connect(slot)
             menu.addAction(act)
+            return act
 
         _add("Set calendar URL…", ask_for_url)
         _add("Refresh calendar now", scheduler.refresh)
         _add("Test overlay (20 s)", _test)
         menu.addSeparator()
+        _add("Check for updates", lambda: updates.check(manual=True))
+        act_install = _add("Install update", updates.install)
+        act_install.setVisible(False)
+        version_item = _add(f"Version {__version__}", lambda: None)
+        version_item.setEnabled(False)
+        menu.addSeparator()
         _add("Quit", app.quit)
+
+        def _on_available(version: str) -> None:
+            act_install.setText(f"Install update {version}…")
+            act_install.setVisible(True)
+
+        updates.available.connect(_on_available)
+        updates.installing.connect(lambda: act_install.setEnabled(False))
+        updates.failed.connect(lambda _msg: act_install.setEnabled(True))
         tray.setContextMenu(menu)
         tray.show()
         scheduler.notify.connect(
             lambda title, msg: tray.showMessage(title, msg, QSystemTrayIcon.MessageIcon.Warning, 15000)
+        )
+        updates.notify.connect(
+            lambda title, msg: tray.showMessage(title, msg, QSystemTrayIcon.MessageIcon.Information, 15000)
         )
 
     if not cfg.ics_url:
@@ -179,6 +222,8 @@ def cmd_run(args) -> int:
 
     log.info("meeting-blackout %s started (config: %s, %s)", __version__, SYSTEM_CONFIG_FILE, CONFIG_FILE)
     scheduler.start()
+    if cfg.check_updates:
+        updates.start()
     rc = app.exec()
     lock.unlock()
     return rc
@@ -197,6 +242,8 @@ def main() -> int:
     sp = sub.add_parser("set-url", help="set the ICS calendar URL (checked before saving)")
     sp.add_argument("url")
     sp.add_argument("--force", action="store_true", help="save even if the URL can't be read now")
+    up = sub.add_parser("update", help="install the latest release (.deb installs only)")
+    up.add_argument("--check", action="store_true", help="only report whether an update exists")
     ls = sub.add_parser("list", help="print upcoming meetings")
     ls.add_argument("--hours", type=int, default=24)
     tp = sub.add_parser("test-overlay", help="show the overlay for a fake meeting")
@@ -206,7 +253,7 @@ def main() -> int:
     args = p.parse_args()
     _setup_logging(args.verbose)
     handlers = {
-        None: cmd_run, "run": cmd_run, "set-url": cmd_set_url,
+        None: cmd_run, "run": cmd_run, "set-url": cmd_set_url, "update": cmd_update,
         "list": cmd_list, "test-overlay": cmd_test_overlay,
     }
     return handlers[args.cmd](args)
