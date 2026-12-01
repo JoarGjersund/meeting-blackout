@@ -1,52 +1,60 @@
-"""Configuration and on-disk paths."""
+"""Configuration and on-disk paths.
+
+Settings are layered (later wins):
+  built-in defaults -> /etc/meeting-blackout/config.toml -> ~/.config/meeting-blackout/config.toml
+  -> MEETING_BLACKOUT_ICS_URL environment variable.
+"""
 
 from __future__ import annotations
 
+import json
+import logging
 import os
+import re
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 
 APP_NAME = "meeting-blackout"
+
+log = logging.getLogger(__name__)
 
 
 def _xdg(var: str, default: str) -> Path:
     return Path(os.environ.get(var) or Path.home() / default)
 
 
+SYSTEM_CONFIG_FILE = Path(os.environ.get("MEETING_BLACKOUT_SYSTEM_CONFIG", "/etc/meeting-blackout/config.toml"))
 CONFIG_DIR = _xdg("XDG_CONFIG_HOME", ".config") / APP_NAME
 STATE_DIR = _xdg("XDG_STATE_HOME", ".local/state") / APP_NAME
 CONFIG_FILE = CONFIG_DIR / "config.toml"
-TOKEN_CACHE_FILE = CONFIG_DIR / "token_cache.bin"
 STATE_FILE = STATE_DIR / "state.json"
 LOG_FILE = STATE_DIR / "meeting-blackout.log"
 
 DEFAULT_CONFIG = """\
-# Meeting Blackout configuration.
-#
-# client_id: the "Application (client) ID" of your Entra ID (Azure AD) app
-#            registration. See README.md for the 2-minute setup.
-# tenant:    "organizations" works for any work/school account. You can also
-#            use your tenant ID or domain (e.g. "contoso.onmicrosoft.com").
-client_id = ""
-tenant = "organizations"
+# Meeting Blackout user configuration.
+# Values here override the system-wide defaults in /etc/meeting-blackout/config.toml.
+
+# Secret link to your calendar in iCalendar format. In Outlook on the web:
+# Settings -> Calendar -> Shared calendars -> Publish a calendar -> copy the ICS link.
+# Several calendars: ics_url = ["https://...", "https://..."]
+ics_url = ""
 
 # Seconds before the meeting start to black out the screens.
-lead_seconds = 60
+# lead_seconds = 60
 
 # How often to re-fetch the calendar, in minutes.
-poll_minutes = 5
+# poll_minutes = 5
 
 # Don't pop up the overlay for a meeting that started more than this many
 # minutes ago (e.g. when the laptop wakes up mid-meeting).
-max_late_minutes = 5
+# max_late_minutes = 5
 """
 
 
 @dataclass
 class Config:
-    client_id: str = ""
-    tenant: str = "organizations"
+    ics_url: list[str] = field(default_factory=list)
     lead_seconds: int = 60
     poll_minutes: int = 5
     max_late_minutes: int = 5
@@ -55,18 +63,57 @@ class Config:
 def ensure_config_file() -> None:
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     if not CONFIG_FILE.exists():
-        CONFIG_FILE.write_text(DEFAULT_CONFIG)
+        fd = os.open(CONFIG_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(DEFAULT_CONFIG)
+
+
+def _as_url_list(value) -> list[str]:
+    if isinstance(value, str):
+        value = [value]
+    return [u.strip() for u in value if isinstance(u, str) and u.strip()]
+
+
+def _apply(cfg: Config, path: Path) -> None:
+    try:
+        with path.open("rb") as f:
+            data = tomllib.load(f)
+    except FileNotFoundError:
+        return
+    except (OSError, tomllib.TOMLDecodeError) as e:
+        log.error("Ignoring unreadable config %s: %s", path, e)
+        return
+    for f in fields(cfg):
+        if f.name not in data:
+            continue
+        if f.name == "ics_url":
+            urls = _as_url_list(data["ics_url"])
+            if urls:  # an empty value doesn't override a lower layer
+                cfg.ics_url = urls
+        else:
+            setattr(cfg, f.name, int(data[f.name]))
 
 
 def load_config() -> Config:
     ensure_config_file()
-    with CONFIG_FILE.open("rb") as f:
-        data = tomllib.load(f)
     cfg = Config()
-    for key in cfg.__dataclass_fields__:
-        if key in data:
-            setattr(cfg, key, type(getattr(cfg, key))(data[key]))
-    # Environment overrides (handy for testing).
-    cfg.client_id = os.environ.get("MEETING_BLACKOUT_CLIENT_ID", cfg.client_id)
-    cfg.tenant = os.environ.get("MEETING_BLACKOUT_TENANT", cfg.tenant)
+    _apply(cfg, SYSTEM_CONFIG_FILE)
+    _apply(cfg, CONFIG_FILE)
+    env = os.environ.get("MEETING_BLACKOUT_ICS_URL")
+    if env:
+        cfg.ics_url = _as_url_list(env.split())
     return cfg
+
+
+def save_ics_url(url: str) -> None:
+    """Set ics_url in the user config file, keeping everything else intact."""
+    ensure_config_file()
+    text = CONFIG_FILE.read_text()
+    line = f"ics_url = {json.dumps(url.strip())}"  # JSON string == valid TOML basic string
+    pattern = re.compile(r"^#?\s*ics_url\s*=.*$", re.MULTILINE)
+    if pattern.search(text):
+        text = pattern.sub(lambda _: line, text, count=1)
+    else:
+        text = text.rstrip("\n") + "\n" + line + "\n"
+    CONFIG_FILE.write_text(text)
+    os.chmod(CONFIG_FILE, 0o600)  # the link is a secret

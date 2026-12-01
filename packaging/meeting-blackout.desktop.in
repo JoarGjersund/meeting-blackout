@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Meeting Blackout
-Comment=Black out all screens 1 minute before Microsoft 365 meetings
+Comment=Black out all screens 1 minute before calendar meetings
 Exec=@EXEC@
 Icon=appointment-soon
 Terminal=false

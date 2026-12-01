@@ -5,13 +5,14 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "meeting-blackout"
 version = "0.1.0"
-description = "Blacks out all screens with a reminder 1 minute before your Outlook / Microsoft 365 meetings."
+description = "Blacks out all screens with a reminder 1 minute before your calendar meetings (Outlook ICS feed or any iCalendar URL)."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.11"
 dependencies = [
-    "PySide6>=6.6",
-    "msal>=1.28",
+    "PyQt6>=6.5",
+    "icalendar>=5.0",
+    "recurring-ical-events>=2.1",
     "requests>=2.31",
 ]
 

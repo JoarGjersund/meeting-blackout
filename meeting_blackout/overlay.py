@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from PySide6.QtCore import QObject, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QDesktopServices, QGuiApplication, QKeySequence, QShortcut
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PyQt6.QtCore import QObject, Qt, QTimer, QUrl, pyqtSignal
+from PyQt6.QtGui import QDesktopServices, QGuiApplication, QKeySequence, QShortcut
+from PyQt6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
-from .outlook import Meeting
+from .feed import Meeting
 
 BUTTON_STYLE = """
 QPushButton {
@@ -43,7 +43,7 @@ class _ScreenWindow(QWidget):
         self.setStyleSheet("background-color: black;")
         self.setCursor(Qt.CursorShape.ArrowCursor)
 
-        sc = QShortcut(QKeySequence(Qt.Key.Key_Escape), self)
+        sc = QShortcut(QKeySequence("Esc"), self)
         sc.setContext(Qt.ShortcutContext.WindowShortcut)
         sc.activated.connect(overlay.dismiss)
 
@@ -128,7 +128,7 @@ class _ScreenWindow(QWidget):
 class Overlay(QObject):
     """Owns one black window per screen. Emits `closed(dismissed_by_user)`."""
 
-    closed = Signal(bool)
+    closed = pyqtSignal(bool)
 
     def __init__(self, meeting: Meeting):
         super().__init__()

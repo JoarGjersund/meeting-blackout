@@ -1,0 +1,14 @@
+# System-wide defaults for Meeting Blackout.
+# Each user's ~/.config/meeting-blackout/config.toml overrides these.
+# Users set their own calendar link from the tray icon ("Set calendar URL…")
+# or with: meeting-blackout set-url <ICS link>
+
+# Seconds before the meeting start to black out the screens.
+# lead_seconds = 60
+
+# How often to re-fetch the calendar, in minutes.
+# poll_minutes = 5
+
+# Don't pop up the overlay for a meeting that started more than this many
+# minutes ago.
+# max_late_minutes = 5

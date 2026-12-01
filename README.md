@@ -1,95 +1,100 @@
 # Meeting Blackout
 
-Never miss a meeting again. One minute before each meeting in your Microsoft 365 / Outlook calendar, **every monitor goes black** with a big reminder.
+Never miss a meeting again. One minute before each meeting in your calendar, **every monitor goes black** with a big reminder.
 
 - Press **Esc** or click **Discard** to dismiss it.
-- Click **Join meeting** (shown for Teams and other online meetings) to open the link and dismiss it.
+- Click **Join meeting** (shown for Teams, Zoom, Meet and Webex links) to open the link and dismiss it.
 - If you do nothing, the blackout **disappears when the meeting ends**.
 - Starts automatically at login, and runs quietly with a tray icon.
 
-Tested on Linux (KDE Plasma on X11). It uses Qt (PySide6), so it should also work on other X11 desktops.
+It reads your calendar from an **iCalendar (ICS) link**, such as a published Outlook calendar, so it needs no Microsoft sign-in, app registration or admin approval. Any other calendar that offers an ICS link (Google, Nextcloud, Fastmail…) works too.
 
-## How it works
+Tested on Ubuntu 24.04 with KDE Plasma on X11.
 
-- Signs in with your Microsoft 365 account through MSAL (browser login, one time only). The token is cached in `~/.config/meeting-blackout/token_cache.bin` (mode 600) and refreshed silently.
-- Reads the next 24 hours of your calendar from Microsoft Graph (`/me/calendarView`, read-only `Calendars.Read`) every 5 minutes, and again after the laptop wakes from sleep.
-- Skips the following events: all-day, cancelled, declined, and marked as *Free*.
-- Each meeting triggers once. After you dismiss it, or it ends, it won't come back, even after a restart.
-- If the app starts (or the laptop wakes) more than 5 minutes into a meeting, it won't black out the screen.
+## Install (Ubuntu 24.04+ / Debian 13+)
 
-## Install
-
-Download `meeting-blackout-<version>-install.tar.gz` from the latest [GitHub release](../../releases/latest), then:
+Download the `.deb` from the [latest release](../../releases/latest), then:
 
 ```bash
-tar xzf meeting-blackout-*-install.tar.gz
-cd meeting-blackout-*/
-./install.sh
+sudo apt install ./meeting-blackout_*_all.deb
 ```
 
-You can also clone the repo and run `./install.sh` there. Re-run `install.sh` from a newer release to upgrade.
+`apt` pulls in the dependencies (PyQt6, icalendar and others) from the Ubuntu or Debian archive. The package installs:
 
-This creates a virtualenv in `~/.local/share/meeting-blackout`, adds `~/.local/bin/meeting-blackout`, and installs an XDG autostart entry (`~/.config/autostart/meeting-blackout.desktop`).
+- `/usr/bin/meeting-blackout`
+- an autostart entry for every user (`/etc/xdg/autostart/`) and an app-menu entry
+- system-wide defaults in `/etc/meeting-blackout/config.toml`
 
-### Register the app (one time, about 2 minutes)
+Then **log out and back in**, or start *Meeting Blackout* from the app menu. On first run it asks for your calendar link.
 
-Microsoft requires every app that reads your calendar to have a *client ID*. To create one:
+Upgrade by installing a newer `.deb` the same way. Uninstall with `sudo apt remove meeting-blackout`.
 
-1. Go to <https://entra.microsoft.com>, then **Applications → App registrations → New registration**.
-   - Name: `Meeting Blackout`
-   - Supported account types: *Accounts in any organizational directory* (or *this directory only*)
-   - Redirect URI: platform **Public client/native (mobile & desktop)**, URI `http://localhost`
-2. Under **Authentication → Advanced settings**, set **Allow public client flows** to **Yes**.
-3. Under **API permissions**, check that **Microsoft Graph → Delegated → Calendars.Read** is listed. Add it if it isn't. `User.Read` is there by default.
-4. Copy the **Application (client) ID** from the Overview page into `~/.config/meeting-blackout/config.toml`:
+### Without the .deb
 
-   ```toml
-   client_id = "00000000-0000-0000-0000-000000000000"
-   tenant = "organizations"
+On other distributions, or without root, use the source bundle from the release (or a clone of this repo) and run:
+
+```bash
+./install.sh     # per-user virtualenv + autostart; ./uninstall.sh to remove
+```
+
+## Get your calendar's ICS link (Outlook / Microsoft 365)
+
+1. Open [Outlook on the web](https://outlook.office.com) and go to **Settings (⚙) → Calendar → Shared calendars**.
+2. Under **Publish a calendar**, pick your calendar and **Can view all details**. Then click **Publish**.
+3. Copy the **ICS** link (not the HTML one).
+4. Paste it into the dialog the app shows, or use the tray icon → **Set calendar URL…**. From a terminal:
+
+   ```bash
+   meeting-blackout set-url 'https://outlook.office365.com/owa/calendar/…/calendar.ics'
    ```
 
-If your organization blocks user consent, the sign-in page will say *"Need admin approval"*. An admin then has to grant consent for `Calendars.Read` once.
+Things to know:
 
-### Sign in and start
-
-```bash
-meeting-blackout login            # opens the browser
-meeting-blackout list             # check: prints your upcoming meetings
-meeting-blackout &                # start now (it also starts at every login)
-```
-
-Without a usable browser on the machine, run `meeting-blackout login --device-code`.
+- **The link is a secret.** Anyone who has it can read your calendar. The app stores it in `~/.config/meeting-blackout/config.toml` with mode 600. If it leaks, click **Reset links** on the same Outlook page.
+- **Outlook updates the published feed with a delay**, usually a few minutes but sometimes longer. A meeting booked right before it starts may be missed.
+- **Some organisations turn calendar publishing off.** If the Publish section is missing, ask IT.
+- **What gets skipped:** cancelled meetings, meetings marked *Free*, and all-day events. Outlook's feed doesn't include your RSVP, so meetings you declined still show up unless you removed them from your calendar.
 
 ## Usage
 
 | Command | What it does |
 |---|---|
 | `meeting-blackout` | Run the background app (with tray icon) |
-| `meeting-blackout login [--device-code]` | Sign in to Microsoft 365 |
-| `meeting-blackout logout` | Forget the cached sign-in |
+| `meeting-blackout set-url URL [--force]` | Check and save the ICS link |
 | `meeting-blackout list [--hours N]` | Print upcoming meetings |
 | `meeting-blackout test-overlay [SECONDS] [--join]` | Show the blackout for a fake meeting |
 
+Tray menu: *Set calendar URL…*, *Refresh calendar now*, *Test overlay*, *Quit*.
+
+## How it works
+
+- Downloads the ICS feed every 5 minutes, and again after the laptop wakes from sleep. Recurring meetings, moved occurrences, excluded dates and Outlook's Windows time-zone names are all handled.
+- Each meeting occurrence triggers once. After you dismiss it, or it ends, it won't come back, even after a restart.
+- If the app starts (or the laptop wakes) more than 5 minutes into a meeting, it won't black out the screen.
+- Only one copy runs per user session.
+
 ## Configuration
 
-Settings live in `~/.config/meeting-blackout/config.toml`:
+Settings are read from `/etc/meeting-blackout/config.toml` (system defaults), then `~/.config/meeting-blackout/config.toml` (per user, wins):
 
 | Key | Default | Meaning |
 |---|---|---|
-| `client_id` | `""` | Entra app registration client ID |
-| `tenant` | `"organizations"` | Tenant ID or domain, or `organizations` |
+| `ics_url` | `""` | ICS link, or a list of links for several calendars |
 | `lead_seconds` | `60` | Seconds before the start to black out the screens |
-| `poll_minutes` | `5` | Calendar refresh interval |
+| `poll_minutes` | `5` | How often to download the feed |
 | `max_late_minutes` | `5` | Don't trigger for meetings that started longer ago than this |
 
 The log file is `~/.local/state/meeting-blackout/meeting-blackout.log`.
 
-## Uninstall
+## Development
 
 ```bash
-./uninstall.sh
-rm -rf ~/.config/meeting-blackout ~/.local/state/meeting-blackout   # optional
+python3 -m venv .venv && .venv/bin/pip install -e ".[test]"
+QT_QPA_PLATFORM=offscreen .venv/bin/pytest
+packaging/build-deb.sh           # -> dist/meeting-blackout_<version>_all.deb
 ```
+
+**Releasing:** bump `version` in `pyproject.toml` and `meeting_blackout/__init__.py`, then push a tag such as `v0.2.0`. The Release workflow runs the tests (including installing the `.deb` on Ubuntu 24.04) and publishes a GitHub release with the `.deb`, wheel, sdist, source bundle and `SHA256SUMS`.
 
 ## License
 

@@ -1,4 +1,4 @@
-"""Polls the calendar and decides when to show / hide the overlay."""
+"""Polls the calendar feed and decides when to show / hide the overlay."""
 
 from __future__ import annotations
 
@@ -8,11 +8,10 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 
-from PySide6.QtCore import QObject, QTimer, Signal
+from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 
-from .auth import Auth, AuthError
-from .config import STATE_DIR, STATE_FILE, Config
-from .outlook import Meeting, fetch_meetings
+from .config import STATE_DIR, STATE_FILE, Config, load_config
+from .feed import FeedError, Meeting, fetch_meetings
 from .overlay import Overlay
 
 log = logging.getLogger(__name__)
@@ -21,20 +20,20 @@ TICK_MS = 5_000
 
 
 class Scheduler(QObject):
-    _fetched = Signal(object)  # list[Meeting]
-    _fetch_failed = Signal(str, bool)  # message, is_auth_error
-    notify = Signal(str, str)  # title, message (shown by the tray icon)
+    _fetched = pyqtSignal(object)  # list[Meeting]
+    _fetch_failed = pyqtSignal(str, bool)  # message, needs_user_action
+    notify = pyqtSignal(str, str)  # title, message (shown by the tray icon)
 
-    def __init__(self, cfg: Config, auth: Auth | None):
+    def __init__(self, cfg: Config, reload_config: bool = True):
         super().__init__()
         self.cfg = cfg
-        self.auth = auth
+        self._reload_config = reload_config
         self.meetings: list[Meeting] = []
         self.overlay: Overlay | None = None
         self.overlay_key: str | None = None
         self.dismissed: dict[str, str] = self._load_state()  # key -> end iso
         self._fetching = False
-        self._auth_warned = False
+        self._warned = False
         self._last_wall = time.time()
 
         self._fetched.connect(self._on_fetched)
@@ -45,14 +44,13 @@ class Scheduler(QObject):
         self._tick_timer.timeout.connect(self._tick)
 
         self._poll_timer = QTimer(self)
-        self._poll_timer.setInterval(max(1, cfg.poll_minutes) * 60_000)
         self._poll_timer.timeout.connect(self.refresh)
 
     # ---- lifecycle -------------------------------------------------------
 
     def start(self) -> None:
         self._tick_timer.start()
-        self._poll_timer.start()
+        self._poll_timer.start(max(1, self.cfg.poll_minutes) * 60_000)
         self.refresh()
 
     # ---- persistence -----------------------------------------------------
@@ -64,11 +62,9 @@ class Scheduler(QObject):
             return {}
 
     def _save_state(self) -> None:
-        now = datetime.now(timezone.utc)
+        cutoff = datetime.now(timezone.utc) - timedelta(days=1)
         self.dismissed = {
-            k: end
-            for k, end in self.dismissed.items()
-            if datetime.fromisoformat(end) > now - timedelta(days=1)
+            k: end for k, end in self.dismissed.items() if datetime.fromisoformat(end) > cutoff
         }
         STATE_DIR.mkdir(parents=True, exist_ok=True)
         STATE_FILE.write_text(json.dumps({"dismissed": self.dismissed}, indent=2))
@@ -76,25 +72,26 @@ class Scheduler(QObject):
     # ---- calendar fetching -----------------------------------------------
 
     def refresh(self) -> None:
-        if self._fetching or self.auth is None:
+        if self._fetching:
             return
+        if self._reload_config:
+            self.cfg = load_config()  # pick up a new URL without restarting
         self._fetching = True
-        threading.Thread(target=self._fetch_worker, daemon=True).start()
+        threading.Thread(target=self._fetch_worker, args=(list(self.cfg.ics_url),), daemon=True).start()
 
-    def _fetch_worker(self) -> None:
+    def _fetch_worker(self, urls: list[str]) -> None:
         try:
-            token = self.auth.token_silent()
-            meetings = fetch_meetings(token)
-        except AuthError as e:
+            meetings = fetch_meetings(urls)
+        except FeedError as e:
             self._fetch_failed.emit(str(e), True)
-        except Exception as e:  # network errors, HTTP errors, ...
+        except Exception as e:  # network errors etc.: transient, retry next poll
             self._fetch_failed.emit(f"{type(e).__name__}: {e}", False)
         else:
             self._fetched.emit(meetings)
 
     def _on_fetched(self, meetings: list[Meeting]) -> None:
         self._fetching = False
-        self._auth_warned = False
+        self._warned = False
         self.meetings = meetings
         log.info("Fetched %d meetings", len(meetings))
         for m in meetings:
@@ -106,12 +103,12 @@ class Scheduler(QObject):
                 self.overlay.close(dismissed=False)
         self._tick()
 
-    def _on_fetch_failed(self, message: str, is_auth: bool) -> None:
+    def _on_fetch_failed(self, message: str, needs_user_action: bool) -> None:
         self._fetching = False
         log.warning("Calendar fetch failed: %s", message)
-        if is_auth and not self._auth_warned:
-            self._auth_warned = True
-            self.notify.emit("Meeting Blackout: sign-in needed", message)
+        if needs_user_action and not self._warned:
+            self._warned = True
+            self.notify.emit("Meeting Blackout", message)
 
     # ---- show / hide logic -----------------------------------------------
 

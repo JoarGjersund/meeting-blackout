@@ -9,7 +9,14 @@ import sys
 from datetime import datetime, timedelta, timezone
 
 from . import __version__
-from .config import CONFIG_FILE, LOG_FILE, STATE_DIR, load_config
+from .config import CONFIG_FILE, LOG_FILE, STATE_DIR, SYSTEM_CONFIG_FILE, load_config, save_ics_url
+
+URL_HELP = (
+    "Paste the ICS link of your calendar.\n\n"
+    "Outlook on the web: Settings → Calendar → Shared calendars →\n"
+    "Publish a calendar → choose your calendar and 'Can view all details' →\n"
+    "Publish → copy the ICS link."
+)
 
 
 def _setup_logging(verbose: bool) -> None:
@@ -24,9 +31,16 @@ def _setup_logging(verbose: bool) -> None:
     )
 
 
-def _make_app():
-    from PySide6.QtWidgets import QApplication
+def _excepthook(exc_type, exc, tb):
+    # PyQt6 aborts the process on unhandled exceptions in slots; log instead so
+    # one bad calendar entry can't kill the background app.
+    logging.getLogger("meeting_blackout").error("Unhandled exception", exc_info=(exc_type, exc, tb))
 
+
+def _make_app():
+    from PyQt6.QtWidgets import QApplication
+
+    sys.excepthook = _excepthook
     app = QApplication(sys.argv)
     app.setApplicationName("meeting-blackout")
     app.setQuitOnLastWindowClosed(False)
@@ -35,37 +49,29 @@ def _make_app():
     return app
 
 
-def cmd_login(args) -> int:
-    from .auth import Auth, AuthError
+def cmd_set_url(args) -> int:
+    from .feed import FeedError, fetch_meetings
 
     try:
-        user = Auth(load_config()).login(device_code=args.device_code)
-    except AuthError as e:
-        print(f"Error: {e}", file=sys.stderr)
-        return 1
-    print(f"Signed in as {user}.")
-    return 0
-
-
-def cmd_logout(args) -> int:
-    from .auth import Auth, AuthError
-
-    try:
-        Auth(load_config()).logout()
-    except AuthError as e:
-        print(f"Error: {e}", file=sys.stderr)
-        return 1
-    print("Signed out.")
+        meetings = fetch_meetings([args.url])
+    except Exception as e:
+        print(f"Error: could not read that calendar: {e}", file=sys.stderr)
+        if not args.force:
+            print("Not saved. Use --force to save it anyway.", file=sys.stderr)
+            return 1
+    else:
+        print(f"OK: found {len(meetings)} meetings in the next 24 hours.")
+    save_ics_url(args.url)
+    print(f"Saved to {CONFIG_FILE}. A running meeting-blackout picks it up within {load_config().poll_minutes} minutes.")
     return 0
 
 
 def cmd_list(args) -> int:
-    from .auth import Auth, AuthError
-    from .outlook import fetch_meetings
+    from .feed import FeedError, fetch_meetings
 
     try:
-        meetings = fetch_meetings(Auth(load_config()).token_silent(), hours_ahead=args.hours)
-    except AuthError as e:
+        meetings = fetch_meetings(load_config().ics_url, hours_ahead=args.hours)
+    except FeedError as e:
         print(f"Error: {e}", file=sys.stderr)
         return 1
     if not meetings:
@@ -73,12 +79,13 @@ def cmd_list(args) -> int:
     for m in meetings:
         s, e = m.start.astimezone(), m.end.astimezone()
         extra = f"  @ {m.location}" if m.location else ""
-        print(f"{s:%a %d %b %H:%M}-{e:%H:%M}  {m.subject}{extra}")
+        join = "  [join]" if m.join_url else ""
+        print(f"{s:%a %d %b %H:%M}-{e:%H:%M}  {m.subject}{extra}{join}")
     return 0
 
 
 def cmd_test_overlay(args) -> int:
-    from .outlook import Meeting
+    from .feed import Meeting
     from .overlay import Overlay
 
     app = _make_app()
@@ -100,11 +107,10 @@ def cmd_test_overlay(args) -> int:
 
 
 def cmd_run(args) -> int:
-    from PySide6.QtCore import QDir, QLockFile, QStandardPaths
-    from PySide6.QtGui import QAction, QIcon
-    from PySide6.QtWidgets import QMenu, QStyle, QSystemTrayIcon
+    from PyQt6.QtCore import QDir, QLockFile, QStandardPaths
+    from PyQt6.QtGui import QAction, QIcon
+    from PyQt6.QtWidgets import QInputDialog, QLineEdit, QMenu, QStyle, QSystemTrayIcon
 
-    from .auth import Auth, AuthError
     from .scheduler import Scheduler
 
     app = _make_app()
@@ -118,33 +124,29 @@ def cmd_run(args) -> int:
         return 0
 
     cfg = load_config()
-    auth = None
-    startup_error = None
-    try:
-        auth = Auth(cfg)
-        if not auth.has_account():
-            startup_error = "Not signed in. Run: meeting-blackout login"
-    except AuthError as e:
-        startup_error = str(e)
-    if startup_error:
-        log.error(startup_error)
+    scheduler = Scheduler(cfg)
 
-    scheduler = Scheduler(cfg, auth)
+    def ask_for_url() -> None:
+        current = load_config().ics_url
+        url, ok = QInputDialog.getText(
+            None, "Meeting Blackout: calendar URL", URL_HELP,
+            QLineEdit.EchoMode.Normal, current[0] if current else "",
+        )
+        if ok and url.strip():
+            save_ics_url(url)
+            log.info("Calendar URL updated")
+            scheduler.refresh()
 
-    tray = None
     if QSystemTrayIcon.isSystemTrayAvailable():
         icon = QIcon.fromTheme(
             "appointment-soon", app.style().standardIcon(QStyle.StandardPixmap.SP_MessageBoxInformation)
         )
-        tray = QSystemTrayIcon(icon)
+        tray = QSystemTrayIcon(icon, app)
         tray.setToolTip("Meeting Blackout")
         menu = QMenu()
-        act_refresh = QAction("Refresh calendar now", menu)
-        act_refresh.triggered.connect(scheduler.refresh)
-        act_test = QAction("Test overlay (20 s)", menu)
 
         def _test():
-            from .outlook import Meeting
+            from .feed import Meeting
 
             now = datetime.now(timezone.utc)
             scheduler.show_overlay(
@@ -152,22 +154,30 @@ def cmd_run(args) -> int:
                         start=now + timedelta(seconds=10), end=now + timedelta(seconds=20))
             )
 
-        act_test.triggered.connect(_test)
-        act_quit = QAction("Quit", menu)
-        act_quit.triggered.connect(app.quit)
-        for a in (act_refresh, act_test):
-            menu.addAction(a)
+        def _add(text, slot):
+            act = QAction(text, menu)
+            act.triggered.connect(slot)
+            menu.addAction(act)
+
+        _add("Set calendar URL…", ask_for_url)
+        _add("Refresh calendar now", scheduler.refresh)
+        _add("Test overlay (20 s)", _test)
         menu.addSeparator()
-        menu.addAction(act_quit)
+        _add("Quit", app.quit)
         tray.setContextMenu(menu)
         tray.show()
         scheduler.notify.connect(
             lambda title, msg: tray.showMessage(title, msg, QSystemTrayIcon.MessageIcon.Warning, 15000)
         )
-        if startup_error:
-            tray.showMessage("Meeting Blackout", startup_error, QSystemTrayIcon.MessageIcon.Warning, 15000)
 
-    log.info("meeting-blackout %s started (config: %s)", __version__, CONFIG_FILE)
+    if not cfg.ics_url:
+        log.warning("No calendar URL configured yet")
+        # First run: ask right away instead of waiting for the user to find the tray icon.
+        from PyQt6.QtCore import QTimer
+
+        QTimer.singleShot(1500, ask_for_url)
+
+    log.info("meeting-blackout %s started (config: %s, %s)", __version__, SYSTEM_CONFIG_FILE, CONFIG_FILE)
     scheduler.start()
     rc = app.exec()
     lock.unlock()
@@ -177,17 +187,16 @@ def cmd_run(args) -> int:
 def main() -> int:
     p = argparse.ArgumentParser(
         prog="meeting-blackout",
-        description="Black out all screens 1 minute before Microsoft 365 meetings.",
+        description="Black out all screens 1 minute before calendar meetings.",
     )
     p.add_argument("--version", action="version", version=__version__)
     p.add_argument("-v", "--verbose", action="store_true", help="debug logging")
     sub = p.add_subparsers(dest="cmd")
 
     sub.add_parser("run", help="run the background app (default)")
-    lp = sub.add_parser("login", help="sign in to Microsoft 365")
-    lp.add_argument("--device-code", action="store_true",
-                    help="use device-code sign-in instead of opening a browser")
-    sub.add_parser("logout", help="forget the cached sign-in")
+    sp = sub.add_parser("set-url", help="set the ICS calendar URL (checked before saving)")
+    sp.add_argument("url")
+    sp.add_argument("--force", action="store_true", help="save even if the URL can't be read now")
     ls = sub.add_parser("list", help="print upcoming meetings")
     ls.add_argument("--hours", type=int, default=24)
     tp = sub.add_parser("test-overlay", help="show the overlay for a fake meeting")
@@ -197,7 +206,7 @@ def main() -> int:
     args = p.parse_args()
     _setup_logging(args.verbose)
     handlers = {
-        None: cmd_run, "run": cmd_run, "login": cmd_login, "logout": cmd_logout,
+        None: cmd_run, "run": cmd_run, "set-url": cmd_set_url,
         "list": cmd_list, "test-overlay": cmd_test_overlay,
     }
     return handlers[args.cmd](args)

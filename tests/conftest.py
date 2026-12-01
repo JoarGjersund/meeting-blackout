@@ -8,7 +8,7 @@ os.environ["XDG_STATE_HOME"] = os.path.join(_tmp, "state")
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest  # noqa: E402
-from PySide6.QtWidgets import QApplication  # noqa: E402
+from PyQt6.QtWidgets import QApplication  # noqa: E402
 
 
 @pytest.fixture(scope="session")

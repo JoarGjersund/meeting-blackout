@@ -11,6 +11,7 @@ permissions:
 
 jobs:
   test:
+    name: pytest (pip, Python ${{ matrix.python }})
     runs-on: ubuntu-24.04
     strategy:
       matrix:
@@ -26,4 +27,31 @@ jobs:
       - run: pytest -v
         env:
           QT_QPA_PLATFORM: offscreen
-      - run: bash -n install.sh uninstall.sh
+      - run: bash -n install.sh uninstall.sh packaging/build-deb.sh
+
+  deb:
+    name: .deb (build, install, test on Ubuntu 24.04)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build package
+        env:
+          DEB_MAINTAINER: ${{ github.repository_owner }} <${{ github.repository_owner }}@users.noreply.github.com>
+          DEB_HOMEPAGE: ${{ github.server_url }}/${{ github.repository }}
+        run: packaging/build-deb.sh
+      - name: Lint
+        run: sudo apt-get update && sudo apt-get install -y lintian && lintian --info dist/*.deb || true
+      - name: Install with apt (pulls dependencies from the Ubuntu archive)
+        run: sudo apt-get install -y ./dist/*.deb python3-pytest
+      - name: Test the installed package
+        run: |
+          cp -r tests /tmp/tests && cd /tmp
+          python3 -c "import meeting_blackout, sys; f = meeting_blackout.__file__; print(f); sys.exit(not f.startswith('/usr/lib/python3/dist-packages'))"
+          meeting-blackout --version
+          QT_QPA_PLATFORM=offscreen python3 -m pytest -v -p no:cacheprovider /tmp/tests
+      - name: Remove cleanly
+        run: sudo apt-get remove -y meeting-blackout && test ! -e /usr/lib/python3/dist-packages/meeting_blackout
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb
+          path: dist/*.deb

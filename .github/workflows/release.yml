@@ -1,7 +1,7 @@
 name: Release
 
-# Push a tag like v0.2.0 (matching the version in pyproject.toml) to publish
-# a GitHub release with the wheel, sdist and an install bundle.
+# Push a tag like v0.2.0 (matching the version in pyproject.toml) to publish a
+# GitHub release with the .deb, the Python wheel/sdist and a source bundle.
 on:
   push:
     tags: ["v*"]
@@ -30,15 +30,36 @@ jobs:
             exit 1
           fi
 
+      - name: Build .deb
+        env:
+          DEB_MAINTAINER: ${{ github.repository_owner }} <${{ github.repository_owner }}@users.noreply.github.com>
+          DEB_HOMEPAGE: ${{ github.server_url }}/${{ github.repository }}
+        run: packaging/build-deb.sh
+
       - name: Build wheel and sdist
         run: pip install build && python -m build
 
-      - name: Build install bundle
+      - name: Build source bundle
         run: |
           name="meeting-blackout-${GITHUB_REF_NAME#v}"
-          git archive --format=tar.gz --prefix="$name/" -o "dist/$name-install.tar.gz" HEAD
+          git archive --format=tar.gz --prefix="$name/" -o "dist/$name-source.tar.gz" HEAD
+
+      - name: Checksums
+        run: cd dist && sha256sum * > SHA256SUMS
 
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
+        run: |
+          deb=$(basename dist/*.deb)
+          cat > notes.md <<EOF
+          ## Install (Ubuntu 24.04 / Debian 13 or newer)
+
+          \`\`\`bash
+          wget ${{ github.server_url }}/${{ github.repository }}/releases/download/$GITHUB_REF_NAME/$deb
+          sudo apt install ./$deb
+          \`\`\`
+
+          Then log out and back in (or start **Meeting Blackout** from the app menu) and paste your calendar's ICS link when asked.
+          EOF
+          gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --notes-file notes.md --generate-notes --verify-tag

@@ -1,0 +1,15 @@
+Package: meeting-blackout
+Version: @VERSION@
+Architecture: all
+Maintainer: @MAINTAINER@
+Installed-Size: @SIZE@
+Depends: python3 (>= 3.11), python3-pyqt6, python3-icalendar (>= 5.0), python3-recurring-ical-events (>= 2.1), python3-requests
+Section: utils
+Priority: optional
+Homepage: @HOMEPAGE@
+Description: full-screen reminder one minute before calendar meetings
+ Meeting Blackout runs in the background, reads your calendar from an
+ iCalendar (ICS) feed such as a published Outlook calendar, and blacks out
+ every monitor with a reminder one minute before each meeting starts.
+ Press Esc or Discard to dismiss it; otherwise it disappears when the
+ meeting ends. It starts automatically at login.
