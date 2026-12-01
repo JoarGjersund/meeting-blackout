@@ -89,6 +89,15 @@ def cmd_update(args) -> int:
     return 0
 
 
+def cmd_autostart(args) -> int:
+    from . import autostart
+
+    if args.state != "status":
+        autostart.set_enabled(args.state == "on")
+    print("Start at login:", "on" if autostart.is_enabled() else "off")
+    return 0
+
+
 def cmd_list(args) -> int:
     from .feed import FeedError, fetch_meetings
 
@@ -189,6 +198,26 @@ def cmd_run(args) -> int:
         _add("Refresh calendar now", scheduler.refresh)
         _add("Test overlay (20 s)", _test)
         menu.addSeparator()
+        from . import autostart
+
+        act_autostart = QAction("Start automatically at login", menu)
+        act_autostart.setCheckable(True)
+        act_autostart.setChecked(autostart.is_enabled())
+
+        def _toggle_autostart(on: bool) -> None:
+            try:
+                autostart.set_enabled(on)
+            except OSError as e:
+                log.error("Could not change autostart: %s", e)
+                tray.showMessage("Meeting Blackout", f"Could not change autostart: {e}",
+                                 QSystemTrayIcon.MessageIcon.Warning, 10000)
+            act_autostart.setChecked(autostart.is_enabled())
+            log.info("Start at login: %s", "on" if act_autostart.isChecked() else "off")
+
+        act_autostart.triggered.connect(_toggle_autostart)
+        # Re-read when the menu opens, in case it was changed from the CLI.
+        menu.aboutToShow.connect(lambda: act_autostart.setChecked(autostart.is_enabled()))
+        menu.addAction(act_autostart)
         _add("Check for updates", lambda: updates.check(manual=True))
         act_install = _add("Install update", updates.install)
         act_install.setVisible(False)
@@ -244,6 +273,8 @@ def main() -> int:
     sp.add_argument("--force", action="store_true", help="save even if the URL can't be read now")
     up = sub.add_parser("update", help="install the latest release (.deb installs only)")
     up.add_argument("--check", action="store_true", help="only report whether an update exists")
+    au = sub.add_parser("autostart", help="turn starting at login on or off")
+    au.add_argument("state", choices=["on", "off", "status"], nargs="?", default="status")
     ls = sub.add_parser("list", help="print upcoming meetings")
     ls.add_argument("--hours", type=int, default=24)
     tp = sub.add_parser("test-overlay", help="show the overlay for a fake meeting")
@@ -253,7 +284,7 @@ def main() -> int:
     args = p.parse_args()
     _setup_logging(args.verbose)
     handlers = {
-        None: cmd_run, "run": cmd_run, "set-url": cmd_set_url, "update": cmd_update,
+        None: cmd_run, "run": cmd_run, "set-url": cmd_set_url, "update": cmd_update, "autostart": cmd_autostart,
         "list": cmd_list, "test-overlay": cmd_test_overlay,
     }
     return handlers[args.cmd](args)

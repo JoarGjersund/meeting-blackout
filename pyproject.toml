@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "meeting-blackout"
-version = "0.1.2"
+version = "0.1.3"
 description = "Blacks out all screens with a reminder 1 minute before your calendar meetings (Outlook ICS feed or any iCalendar URL)."
 readme = "README.md"
 license = { text = "MIT" }

@@ -27,6 +27,16 @@ sudo apt install ./meeting-blackout_*_all.deb
 
 Then **log out and back in**, or start *Meeting Blackout* from the app menu. On first run it asks for your calendar link.
 
+### Start at login
+
+The app starts automatically when you log in. To turn that off (or back on), use the tray menu's **Start automatically at login** checkbox, or:
+
+```bash
+meeting-blackout autostart off     # on | off | status
+```
+
+The setting is per user. It's stored as a standard XDG override in `~/.config/autostart/`, so it survives package updates and doesn't affect other users. The app needs your desktop session to draw on the screens, so it starts at login, not at boot.
+
 ### Updating
 
 The app checks GitHub for new releases at login and every 6 hours. When there is one, you get a notification, and the tray menu shows **Install update X.Y.Z…**. Clicking it:
@@ -73,9 +83,10 @@ Things to know:
 | `meeting-blackout set-url URL [--force]` | Check and save the ICS link |
 | `meeting-blackout list [--hours N]` | Print upcoming meetings |
 | `meeting-blackout update [--check]` | Install the latest release (`.deb` installs) |
+| `meeting-blackout autostart [on\|off\|status]` | Start at login, or not |
 | `meeting-blackout test-overlay [SECONDS] [--join]` | Show the blackout for a fake meeting |
 
-Tray menu: *Set calendar URL…*, *Refresh calendar now*, *Test overlay*, *Check for updates*, *Install update…* (when one is available), *Quit*.
+Tray menu: *Set calendar URL…*, *Refresh calendar now*, *Test overlay*, *Start automatically at login* (checkbox), *Check for updates*, *Install update…* (when one is available), *Quit*.
 
 ## How it works
 
