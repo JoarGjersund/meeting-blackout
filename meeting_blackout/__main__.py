@@ -9,7 +9,9 @@ import sys
 from datetime import datetime, timedelta, timezone
 
 from . import __version__
-from .config import CONFIG_FILE, LOG_FILE, STATE_DIR, SYSTEM_CONFIG_FILE, load_config, save_ics_url
+from .config import (
+    CONFIG_FILE, LOG_FILE, STATE_DIR, SYSTEM_CONFIG_FILE, load_config, parse_time, save_ics_url, save_setting,
+)
 
 URL_HELP = (
     "Paste the ICS link of your calendar.\n\n"
@@ -215,9 +217,39 @@ def cmd_run(args) -> int:
             log.info("Start at login: %s", "on" if act_autostart.isChecked() else "off")
 
         act_autostart.triggered.connect(_toggle_autostart)
-        # Re-read when the menu opens, in case it was changed from the CLI.
-        menu.aboutToShow.connect(lambda: act_autostart.setChecked(autostart.is_enabled()))
         menu.addAction(act_autostart)
+
+        def _add_toggle(key: str) -> QAction:
+            act = QAction(menu)
+            act.setCheckable(True)
+
+            def _toggle(on: bool) -> None:
+                try:
+                    save_setting(key, on)
+                except OSError as e:
+                    log.error("Could not save %s: %s", key, e)
+                setattr(scheduler.cfg, key, on)  # takes effect now, not at the next poll
+                log.info("%s: %s", key, "on" if on else "off")
+
+            act.triggered.connect(_toggle)
+            menu.addAction(act)
+            return act
+
+        act_lunch = _add_toggle("lunch_reminder")
+        act_break = _add_toggle("break_reminder")
+
+        def _sync_menu() -> None:
+            # Re-read when the menu opens, in case things were changed from the CLI or config file.
+            c = scheduler.cfg
+            act_autostart.setChecked(autostart.is_enabled())
+            act_lunch.setText(f"Lunch reminder at {parse_time(c.lunch_time):%H:%M}")
+            act_lunch.setChecked(c.lunch_reminder)
+            act_break.setText(f"Break reminder every {c.break_minutes} min")
+            act_break.setChecked(c.break_reminder)
+
+        _sync_menu()
+        menu.aboutToShow.connect(_sync_menu)
+        menu.addSeparator()
         _add("Check for updates", lambda: updates.check(manual=True))
         act_install = _add("Install update", updates.install)
         act_install.setVisible(False)
@@ -237,6 +269,9 @@ def cmd_run(args) -> int:
         tray.show()
         scheduler.notify.connect(
             lambda title, msg: tray.showMessage(title, msg, QSystemTrayIcon.MessageIcon.Warning, 15000)
+        )
+        scheduler.remind.connect(
+            lambda title, msg: tray.showMessage(title, msg, QSystemTrayIcon.MessageIcon.Information, 15000)
         )
         updates.notify.connect(
             lambda title, msg: tray.showMessage(title, msg, QSystemTrayIcon.MessageIcon.Information, 15000)

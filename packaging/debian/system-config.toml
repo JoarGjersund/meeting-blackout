@@ -16,3 +16,11 @@
 # Check GitHub for new versions (the tray icon offers to install them).
 # Set to false to manage updates centrally.
 # check_updates = true
+
+# Lunch notification, once a day. Users can switch it off in the tray menu.
+# lunch_reminder = true
+# lunch_time = "11:30"
+
+# Break notification every break_minutes. Users can switch it on in the tray menu.
+# break_reminder = false
+# break_minutes = 60
