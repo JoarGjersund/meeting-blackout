@@ -86,7 +86,7 @@ Things to know:
 | `meeting-blackout autostart [on\|off\|status]` | Start at login, or not |
 | `meeting-blackout test-overlay [SECONDS] [--join]` | Show the blackout for a fake meeting |
 
-Tray menu: *Set calendar URL…*, *Refresh calendar now*, *Test overlay*, *Start automatically at login* (checkbox), *Check for updates*, *Install update…* (when one is available), *Quit*.
+Tray menu: *Set calendar URL…*, *Refresh calendar now*, *Test overlay*, *Start automatically at login*, *Lunch reminder* and *Break reminder* (checkboxes), *Check for updates*, *Install update…* (when one is available), *Quit*.
 
 ## How it works
 
@@ -94,6 +94,13 @@ Tray menu: *Set calendar URL…*, *Refresh calendar now*, *Test overlay*, *Start
 - Each meeting occurrence triggers once. After you dismiss it, or it ends, it won't come back, even after a restart.
 - If the app starts (or the laptop wakes) more than 5 minutes into a meeting, it won't black out the screen.
 - Only one copy runs per user session.
+
+### Lunch and break reminders
+
+These are ordinary desktop notifications, not blackouts. Turn each on or off with its checkbox in the tray menu; the choice is saved to your config file.
+
+- **Lunch reminder** (on by default): once a day at `lunch_time` (11:30). If the computer was asleep or off then, you still get it up to 15 minutes late, but not after that.
+- **Break reminder** (off by default): every `break_minutes` (60). The countdown starts over when you switch it on, change the interval, or the laptop wakes from sleep.
 
 ## Configuration
 
@@ -106,6 +113,10 @@ Settings are read from `/etc/meeting-blackout/config.toml` (system defaults), th
 | `poll_minutes` | `5` | How often to download the feed |
 | `max_late_minutes` | `5` | Don't trigger for meetings that started longer ago than this |
 | `check_updates` | `true` | Check GitHub for new versions |
+| `lunch_reminder` | `true` | Show a notification at `lunch_time` |
+| `lunch_time` | `"11:30"` | When to show the lunch notification (24-hour `HH:MM`, local time) |
+| `break_reminder` | `false` | Show a notification every `break_minutes` |
+| `break_minutes` | `60` | Minutes between break notifications |
 
 The log file is `~/.local/state/meeting-blackout/meeting-blackout.log`.
 

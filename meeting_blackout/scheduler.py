@@ -10,19 +10,21 @@ from datetime import datetime, timedelta, timezone
 
 from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 
-from .config import STATE_DIR, STATE_FILE, Config, load_config
+from .config import STATE_DIR, STATE_FILE, Config, load_config, parse_time
 from .feed import FeedError, Meeting, fetch_meetings
 from .overlay import Overlay
 
 log = logging.getLogger(__name__)
 
 TICK_MS = 5_000
+LUNCH_GRACE = timedelta(minutes=15)  # no lunch reminder when waking up later than this
 
 
 class Scheduler(QObject):
     _fetched = pyqtSignal(object)  # list[Meeting]
     _fetch_failed = pyqtSignal(str, bool)  # message, needs_user_action
     notify = pyqtSignal(str, str)  # title, message (shown by the tray icon)
+    remind = pyqtSignal(str, str)  # title, message: lunch / break reminders
 
     def __init__(self, cfg: Config, reload_config: bool = True):
         super().__init__()
@@ -31,7 +33,11 @@ class Scheduler(QObject):
         self.meetings: list[Meeting] = []
         self.overlay: Overlay | None = None
         self.overlay_key: str | None = None
-        self.dismissed: dict[str, str] = self._load_state()  # key -> end iso
+        state = self._load_state()
+        self.dismissed: dict[str, str] = dict(state.get("dismissed", {}))  # key -> end iso
+        self._lunch_date: str = str(state.get("lunch_date", ""))  # day of the last lunch reminder
+        self._break_key: tuple | None = None  # (enabled, minutes) the countdown was started for
+        self._break_due = 0.0  # time.monotonic() of the next break reminder
         self._fetching = False
         self._warned = False
         self._last_wall = time.time()
@@ -55,10 +61,10 @@ class Scheduler(QObject):
 
     # ---- persistence -----------------------------------------------------
 
-    def _load_state(self) -> dict[str, str]:
+    def _load_state(self) -> dict:
         try:
-            return dict(json.loads(STATE_FILE.read_text()).get("dismissed", {}))
-        except (OSError, ValueError):
+            return dict(json.loads(STATE_FILE.read_text()))
+        except (OSError, ValueError, TypeError):
             return {}
 
     def _save_state(self) -> None:
@@ -67,7 +73,9 @@ class Scheduler(QObject):
             k: end for k, end in self.dismissed.items() if datetime.fromisoformat(end) > cutoff
         }
         STATE_DIR.mkdir(parents=True, exist_ok=True)
-        STATE_FILE.write_text(json.dumps({"dismissed": self.dismissed}, indent=2))
+        STATE_FILE.write_text(
+            json.dumps({"dismissed": self.dismissed, "lunch_date": self._lunch_date}, indent=2)
+        )
 
     # ---- calendar fetching -----------------------------------------------
 
@@ -114,10 +122,12 @@ class Scheduler(QObject):
 
     def _tick(self) -> None:
         wall = time.time()
-        if wall - self._last_wall > TICK_MS / 1000 * 6:
+        jumped = wall - self._last_wall > TICK_MS / 1000 * 6
+        if jumped:
             log.info("Clock jumped %.0fs (resume from sleep?); refreshing", wall - self._last_wall)
             self.refresh()
         self._last_wall = wall
+        self._check_reminders(jumped)
 
         if self.overlay and self.overlay.is_open:
             return  # the overlay hides itself at the meeting end
@@ -134,6 +144,32 @@ class Scheduler(QObject):
         if due:
             # Meetings starting together share one overlay and one dismissal.
             self.show_overlay(due[0], due[1:])
+
+    def _check_reminders(self, restart_break: bool = False) -> None:
+        cfg = self.cfg
+        if cfg.lunch_reminder:
+            now = datetime.now().astimezone()
+            t = parse_time(cfg.lunch_time)
+            at = now.replace(hour=t.hour, minute=t.minute, second=0, microsecond=0)
+            today = now.date().isoformat()
+            if self._lunch_date != today and at <= now < at + LUNCH_GRACE:
+                log.info("Lunch reminder")
+                self._lunch_date = today  # once a day, also across restarts
+                self._save_state()
+                self.remind.emit("Lunch time", f"It's {now:%H:%M}. Time for lunch!")
+
+        # The break countdown restarts when the setting changes and after sleep
+        # (being away from the computer was a break).
+        key = (cfg.break_reminder, cfg.break_minutes)
+        mono = time.monotonic()
+        interval = max(1, cfg.break_minutes) * 60
+        if key != self._break_key or restart_break:
+            self._break_key = key
+            self._break_due = mono + interval
+        elif cfg.break_reminder and mono >= self._break_due:
+            log.info("Break reminder")
+            self._break_due = mono + interval
+            self.remind.emit("Take a break", f"You've been at it for {cfg.break_minutes} minutes. Stretch your legs!")
 
     def show_overlay(self, meeting: Meeting, also: list[Meeting] | tuple = ()) -> None:
         log.info("Showing overlay for %r (+%d more)", meeting.subject, len(also))

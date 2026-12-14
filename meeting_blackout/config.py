@@ -13,6 +13,7 @@ import os
 import re
 import tomllib
 from dataclasses import dataclass, field, fields
+from datetime import time as dtime
 from pathlib import Path
 
 APP_NAME = "meeting-blackout"
@@ -52,6 +53,15 @@ ics_url = ""
 
 # Check GitHub for new versions (the tray icon offers to install them).
 # check_updates = true
+
+# Show a notification when it's time for lunch (also a checkbox in the tray menu).
+# lunch_reminder = true
+# lunch_time = "11:30"
+
+# Show a notification every break_minutes reminding you to take a break
+# (also a checkbox in the tray menu).
+# break_reminder = false
+# break_minutes = 60
 """
 
 
@@ -62,6 +72,20 @@ class Config:
     poll_minutes: int = 5
     max_late_minutes: int = 5
     check_updates: bool = True
+    lunch_reminder: bool = True
+    lunch_time: str = "11:30"
+    break_reminder: bool = False
+    break_minutes: int = 60
+
+
+def parse_time(value: str, default: dtime = dtime(11, 30)) -> dtime:
+    """Parse "HH:MM" (seconds, if any, are ignored); fall back to `default`."""
+    try:
+        hour, minute = str(value).strip().split(":")[:2]
+        return dtime(int(hour), int(minute))
+    except ValueError:
+        log.error("Invalid time %r, using %s", value, default.strftime("%H:%M"))
+        return default
 
 
 def ensure_config_file() -> None:
@@ -109,15 +133,19 @@ def load_config() -> Config:
     return cfg
 
 
-def save_ics_url(url: str) -> None:
-    """Set ics_url in the user config file, keeping everything else intact."""
+def save_setting(key: str, value: str | bool | int) -> None:
+    """Set one key in the user config file, keeping everything else intact."""
     ensure_config_file()
     text = CONFIG_FILE.read_text()
-    line = f"ics_url = {json.dumps(url.strip())}"  # JSON string == valid TOML basic string
-    pattern = re.compile(r"^#?\s*ics_url\s*=.*$", re.MULTILINE)
+    line = f"{key} = {json.dumps(value)}"  # JSON strings/bools/ints are valid TOML
+    pattern = re.compile(rf"^#?\s*{re.escape(key)}\s*=.*$", re.MULTILINE)
     if pattern.search(text):
         text = pattern.sub(lambda _: line, text, count=1)
     else:
         text = text.rstrip("\n") + "\n" + line + "\n"
     CONFIG_FILE.write_text(text)
     os.chmod(CONFIG_FILE, 0o600)  # the link is a secret
+
+
+def save_ics_url(url: str) -> None:
+    save_setting("ics_url", url.strip())
