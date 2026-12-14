@@ -86,7 +86,7 @@ Things to know:
 | `meeting-blackout autostart [on\|off\|status]` | Start at login, or not |
 | `meeting-blackout test-overlay [SECONDS] [--join]` | Show the blackout for a fake meeting |
 
-Tray menu: *Set calendar URL…*, *Refresh calendar now*, *Test overlay*, *Start automatically at login*, *Lunch reminder* and *Break reminder* (checkboxes), *Check for updates*, *Install update…* (when one is available), *Quit*.
+Tray menu: *Set calendar URL…*, *Refresh calendar now*, *Test overlay*, *Test break reminder*, *Start automatically at login*, *Lunch reminder* and *Break reminder* (checkboxes), *Check for updates*, *Install update…* (when one is available), *Quit*.
 
 ## How it works
 
@@ -97,10 +97,10 @@ Tray menu: *Set calendar URL…*, *Refresh calendar now*, *Test overlay*, *Start
 
 ### Lunch and break reminders
 
-These are ordinary desktop notifications, not blackouts. Turn each on or off with its checkbox in the tray menu; the choice is saved to your config file.
+Turn each on or off with its checkbox in the tray menu; the choice is saved to your config file.
 
-- **Lunch reminder** (on by default): once a day at `lunch_time` (11:30). If the computer was asleep or off then, you still get it up to 15 minutes late, but not after that.
-- **Break reminder** (off by default): every `break_minutes` (60). The countdown starts over when you switch it on, change the interval, or the laptop wakes from sleep.
+- **Lunch reminder** (on by default): a desktop notification once a day at `lunch_time` (11:30). If the computer was asleep or off then, you still get it up to 15 minutes late, but not after that.
+- **Break reminder** (off by default): every `break_minutes` (60), all screens go black, like for a meeting, with a random picture of a cute baby animal and a motivational quote. Press **Esc** or click **Back to work** to close it; it also lifts by itself after 5 minutes. The picture is a Creative Commons photo found through [Openverse](https://openverse.org) (only photos tagged as both cute and a baby animal are used, and the photographer is credited under it) and the quote from [ZenQuotes](https://zenquotes.io/), fetched when the reminder is due; whatever can't be loaded is left out. A break reminder never covers a meeting reminder.
 
 ## Configuration
 

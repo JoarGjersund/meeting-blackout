@@ -9,6 +9,7 @@ def sched(**kw):
     s = Scheduler(Config(**kw), reload_config=False)
     s.got = []
     s.remind.connect(lambda title, msg: s.got.append(title))
+    s.take_break.connect(lambda title, msg: s.got.append(title))
     return s
 
 

@@ -161,6 +161,11 @@ def cmd_run(args) -> int:
     cfg = load_config()
     scheduler = Scheduler(cfg)
     updates = UpdateController(scheduler, lock)
+    from .break_card import BreakReminder
+
+    breaks = BreakReminder(is_blocked=lambda: scheduler.overlay is not None and scheduler.overlay.is_open)
+    scheduler.take_break.connect(breaks.show)
+    scheduler.overlay_opening.connect(breaks.close)  # a meeting beats a break
 
     def ask_for_url() -> None:
         current = load_config().ics_url
@@ -199,6 +204,7 @@ def cmd_run(args) -> int:
         _add("Set calendar URL…", ask_for_url)
         _add("Refresh calendar now", scheduler.refresh)
         _add("Test overlay (20 s)", _test)
+        _add("Test break reminder", lambda: breaks.show("Take a break", "This is a test. Stretch your legs!"))
         menu.addSeparator()
         from . import autostart
 
