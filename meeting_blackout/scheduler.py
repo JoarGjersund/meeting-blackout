@@ -24,7 +24,9 @@ class Scheduler(QObject):
     _fetched = pyqtSignal(object)  # list[Meeting]
     _fetch_failed = pyqtSignal(str, bool)  # message, needs_user_action
     notify = pyqtSignal(str, str)  # title, message (shown by the tray icon)
-    remind = pyqtSignal(str, str)  # title, message: lunch / break reminders
+    remind = pyqtSignal(str, str)  # title, message: lunch reminder
+    take_break = pyqtSignal(str, str)  # title, message: break reminder
+    overlay_opening = pyqtSignal()  # a meeting blackout is about to appear
 
     def __init__(self, cfg: Config, reload_config: bool = True):
         super().__init__()
@@ -169,7 +171,7 @@ class Scheduler(QObject):
         elif cfg.break_reminder and mono >= self._break_due:
             log.info("Break reminder")
             self._break_due = mono + interval
-            self.remind.emit("Take a break", f"You've been at it for {cfg.break_minutes} minutes. Stretch your legs!")
+            self.take_break.emit("Take a break", f"You've been at it for {cfg.break_minutes} minutes. Stretch your legs!")
 
     def show_overlay(self, meeting: Meeting, also: list[Meeting] | tuple = ()) -> None:
         log.info("Showing overlay for %r (+%d more)", meeting.subject, len(also))
@@ -177,6 +179,7 @@ class Scheduler(QObject):
         self.overlay_key = meeting.key
         group = [meeting, *also]
         self.overlay.closed.connect(lambda by_user, g=group: self._on_overlay_closed(g, by_user))
+        self.overlay_opening.emit()
         self.overlay.show()
 
     def _on_overlay_closed(self, group: list[Meeting], by_user: bool) -> None:
