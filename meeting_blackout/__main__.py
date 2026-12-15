@@ -141,7 +141,7 @@ def cmd_test_overlay(args) -> int:
 
 
 def cmd_run(args) -> int:
-    from PyQt6.QtCore import QDir, QLockFile, QStandardPaths
+    from PyQt6.QtCore import QDir, QLockFile, QStandardPaths, QTimer
     from PyQt6.QtGui import QAction, QIcon
     from PyQt6.QtWidgets import QInputDialog, QLineEdit, QMenu, QStyle, QSystemTrayIcon
 
@@ -275,6 +275,15 @@ def cmd_run(args) -> int:
         updates.installing.connect(lambda: act_install.setEnabled(False))
         updates.failed.connect(lambda _msg: act_install.setEnabled(True))
         tray.setContextMenu(menu)
+
+        def _update_tooltip() -> None:
+            tray.setToolTip(f"Meeting Blackout\n{scheduler.next_meeting_text()}")
+
+        tooltip_timer = QTimer(tray)
+        tooltip_timer.timeout.connect(_update_tooltip)
+        tooltip_timer.start(10_000)  # keeps the "in N min" countdown current
+        scheduler.meetings_updated.connect(_update_tooltip)
+        _update_tooltip()
         tray.show()
         scheduler.notify.connect(
             lambda title, msg: tray.showMessage(title, msg, QSystemTrayIcon.MessageIcon.Warning, 15000)
@@ -286,8 +295,6 @@ def cmd_run(args) -> int:
     if not cfg.ics_url:
         log.warning("No calendar URL configured yet")
         # First run: ask right away instead of waiting for the user to find the tray icon.
-        from PyQt6.QtCore import QTimer
-
         QTimer.singleShot(1500, ask_for_url)
 
     log.info("meeting-blackout %s started (config: %s, %s)", __version__, SYSTEM_CONFIG_FILE, CONFIG_FILE)

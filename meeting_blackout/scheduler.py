@@ -27,6 +27,7 @@ class Scheduler(QObject):
     remind = pyqtSignal(str, str)  # title, message: lunch reminder
     take_break = pyqtSignal(str, str)  # title, message: break reminder
     overlay_opening = pyqtSignal()  # a meeting blackout is about to appear
+    meetings_updated = pyqtSignal()  # a calendar fetch finished
 
     def __init__(self, cfg: Config, reload_config: bool = True):
         super().__init__()
@@ -111,6 +112,7 @@ class Scheduler(QObject):
             if not any(m.key == self.overlay_key for m in meetings):
                 log.info("Meeting %s disappeared from calendar; hiding overlay", self.overlay_key)
                 self.overlay.close(dismissed=False)
+        self.meetings_updated.emit()
         self._tick()
 
     def _on_fetch_failed(self, message: str, needs_user_action: bool) -> None:
@@ -172,6 +174,34 @@ class Scheduler(QObject):
             log.info("Break reminder")
             self._break_due = mono + interval
             self.take_break.emit("Take a break", f"You've been at it for {cfg.break_minutes} minutes. Stretch your legs!")
+
+    def next_meeting_text(self, now: datetime | None = None) -> str:
+        """What the tray tooltip says: the meeting in progress, if any, and the next one."""
+        if not self.cfg.ics_url:
+            return "No calendar URL set"
+        now = now or datetime.now(timezone.utc)
+        local_now = now.astimezone()
+        lines = []
+        current = [m for m in self.meetings if m.start <= now < m.end]
+        if current:
+            m = current[0]
+            lines.append(f"Now: {m.subject} (until {m.end.astimezone():%H:%M})")
+        upcoming = [m for m in self.meetings if m.start > now]
+        if upcoming:
+            m = upcoming[0]
+            start = m.start.astimezone()
+            if start.date() == local_now.date():
+                day = ""
+            elif start.date() == local_now.date() + timedelta(days=1):
+                day = "tomorrow "
+            else:
+                day = f"{start:%a} "
+            mins = int((m.start - now).total_seconds() // 60)
+            left = f"{mins} min" if mins < 60 else f"{mins // 60} h {mins % 60} min"
+            lines.append(f"Next: {m.subject}, {day}{start:%H:%M} (in {left})")
+        elif not current:
+            lines.append("No meetings in the next 24 hours")
+        return "\n".join(lines)
 
     def show_overlay(self, meeting: Meeting, also: list[Meeting] | tuple = ()) -> None:
         log.info("Showing overlay for %r (+%d more)", meeting.subject, len(also))

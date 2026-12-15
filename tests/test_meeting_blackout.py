@@ -100,3 +100,21 @@ def test_simultaneous_meetings_share_one_overlay(qapp):
     s.overlay.dismiss()
     s._tick()
     assert s.overlay is None  # one Esc dismissed all three
+
+
+def test_tooltip_names_the_meeting_in_progress_and_the_next_one(qapp):
+    t = now()
+    s = scheduler(mk("Stand-up", t - timedelta(minutes=5), t + timedelta(minutes=10)),
+                  mk("Planning", t + timedelta(minutes=90), t + timedelta(minutes=120)))
+    s.cfg.ics_url = ["https://example.com/cal.ics"]
+    end = (t + timedelta(minutes=10)).astimezone()
+    start = (t + timedelta(minutes=90)).astimezone()
+    day = "" if start.date() == t.astimezone().date() else "tomorrow "
+    assert s.next_meeting_text(t) == (
+        f"Now: Stand-up (until {end:%H:%M})\n"
+        f"Next: Planning, {day}{start:%H:%M} (in 1 h 30 min)"
+    )
+    s.meetings = []
+    assert s.next_meeting_text(t) == "No meetings in the next 24 hours"
+    s.cfg.ics_url = []
+    assert s.next_meeting_text(t) == "No calendar URL set"
