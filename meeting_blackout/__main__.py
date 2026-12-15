@@ -165,6 +165,7 @@ def cmd_run(args) -> int:
 
     breaks = BreakReminder(is_blocked=lambda: scheduler.overlay is not None and scheduler.overlay.is_open)
     scheduler.take_break.connect(breaks.show)
+    scheduler.remind.connect(lambda title, msg: breaks.show(title, msg, "Lunch reminder", "Close"))
     scheduler.overlay_opening.connect(breaks.close)  # a meeting beats a break
 
     def ask_for_url() -> None:
@@ -205,6 +206,8 @@ def cmd_run(args) -> int:
         _add("Refresh calendar now", scheduler.refresh)
         _add("Test overlay (20 s)", _test)
         _add("Test break reminder", lambda: breaks.show("Take a break", "This is a test. Stretch your legs!"))
+        _add("Test lunch reminder", lambda: breaks.show("Lunch time", "This is a test. Time for lunch!",
+                                                        "Lunch reminder", "Close"))
         menu.addSeparator()
         from . import autostart
 
@@ -275,9 +278,6 @@ def cmd_run(args) -> int:
         tray.show()
         scheduler.notify.connect(
             lambda title, msg: tray.showMessage(title, msg, QSystemTrayIcon.MessageIcon.Warning, 15000)
-        )
-        scheduler.remind.connect(
-            lambda title, msg: tray.showMessage(title, msg, QSystemTrayIcon.MessageIcon.Information, 15000)
         )
         updates.notify.connect(
             lambda title, msg: tray.showMessage(title, msg, QSystemTrayIcon.MessageIcon.Information, 15000)

@@ -86,7 +86,7 @@ Things to know:
 | `meeting-blackout autostart [on\|off\|status]` | Start at login, or not |
 | `meeting-blackout test-overlay [SECONDS] [--join]` | Show the blackout for a fake meeting |
 
-Tray menu: *Set calendar URL…*, *Refresh calendar now*, *Test overlay*, *Test break reminder*, *Start automatically at login*, *Lunch reminder* and *Break reminder* (checkboxes), *Check for updates*, *Install update…* (when one is available), *Quit*.
+Tray menu: *Set calendar URL…*, *Refresh calendar now*, *Test overlay*, *Test break reminder*, *Test lunch reminder*, *Start automatically at login*, *Lunch reminder* and *Break reminder* (checkboxes), *Check for updates*, *Install update…* (when one is available), *Quit*.
 
 ## How it works
 
@@ -99,7 +99,7 @@ Tray menu: *Set calendar URL…*, *Refresh calendar now*, *Test overlay*, *Test 
 
 Turn each on or off with its checkbox in the tray menu; the choice is saved to your config file.
 
-- **Lunch reminder** (on by default): a desktop notification once a day at `lunch_time` (11:30). If the computer was asleep or off then, you still get it up to 15 minutes late, but not after that.
+- **Lunch reminder** (on by default): once a day at `lunch_time` (11:30), the same full-screen card as the break reminder below, saying it's time for lunch. If the computer was asleep or off then, you still get it up to 15 minutes late, but not after that.
 - **Break reminder** (off by default): every `break_minutes` (60), all screens go black, like for a meeting, with a random picture of a cute baby animal and a motivational quote. Press **Esc** or click **Back to work** to close it; it also lifts by itself after 5 minutes. The picture is a Creative Commons photo found through [Openverse](https://openverse.org) (only photos tagged as both cute and a baby animal are used, and the photographer is credited under it) and the quote from [ZenQuotes](https://zenquotes.io/), fetched when the reminder is due; whatever can't be loaded is left out. A break reminder never covers a meeting reminder.
 
 ## Configuration
@@ -113,8 +113,8 @@ Settings are read from `/etc/meeting-blackout/config.toml` (system defaults), th
 | `poll_minutes` | `5` | How often to download the feed |
 | `max_late_minutes` | `5` | Don't trigger for meetings that started longer ago than this |
 | `check_updates` | `true` | Check GitHub for new versions |
-| `lunch_reminder` | `true` | Show a notification at `lunch_time` |
-| `lunch_time` | `"11:30"` | When to show the lunch notification (24-hour `HH:MM`, local time) |
+| `lunch_reminder` | `true` | Show the full-screen lunch card at `lunch_time` |
+| `lunch_time` | `"11:30"` | When to show the lunch card (24-hour `HH:MM`, local time) |
 | `break_reminder` | `false` | Show a notification every `break_minutes` |
 | `break_minutes` | `60` | Minutes between break notifications |
 

@@ -2,7 +2,7 @@ import pytest
 import requests
 from PyQt6.QtCore import QBuffer, QEventLoop, QTimer
 from PyQt6.QtGui import QColor, QPixmap
-from PyQt6.QtWidgets import QLabel
+from PyQt6.QtWidgets import QLabel, QPushButton
 
 from meeting_blackout import break_card
 from meeting_blackout.break_card import BreakReminder
@@ -28,10 +28,10 @@ def png_bytes():
     return bytes(buf.data())
 
 
-def run(reminder, monkeypatch, cat, quote):
+def run(reminder, monkeypatch, cat, quote, *show_args):
     monkeypatch.setattr(break_card, "fetch_picture", lambda: cat and (cat, "Photo: X"))
     monkeypatch.setattr(break_card, "fetch_quote", lambda: quote)
-    reminder.show("Take a break", "msg")
+    reminder.show(*(show_args or ("Take a break", "msg")))
     loop = QEventLoop()
     QTimer.singleShot(300, loop.quit)
     loop.exec()
@@ -152,6 +152,14 @@ def test_screen_leaves_out_what_failed_without_saying_so(qapp, monkeypatch):
 
     run(r, monkeypatch, None, None)
     assert texts(r) == ["BREAK REMINDER", "Take a break", "msg"] and not has_picture(r)
+    r.close()
+
+
+def test_lunch_uses_the_same_card_with_its_own_heading_and_button(qapp, monkeypatch):
+    r = BreakReminder()
+    run(r, monkeypatch, None, None, "Lunch time", "msg", "Lunch reminder", "Close")
+    assert texts(r) == ["LUNCH REMINDER", "Lunch time", "msg"]
+    assert [b.text() for w in r.windows for b in w.findChildren(QPushButton)] == ["Close  (Esc)"]
     r.close()
 
 

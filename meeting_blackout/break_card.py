@@ -143,7 +143,7 @@ class _BreakWindow(QWidget):
 
     def __init__(self, screen, primary: bool, reminder: "BreakReminder",
                  title: str, message: str, pixmap: QPixmap | None, credit: str,
-                 quote: tuple[str, str] | None):
+                 quote: tuple[str, str] | None, heading: str, button: str):
         super().__init__(None)
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
@@ -151,7 +151,7 @@ class _BreakWindow(QWidget):
             | Qt.WindowType.BypassWindowManagerHint
         )
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        self.setWindowTitle("Break reminder")
+        self.setWindowTitle(heading.capitalize())
         self.setStyleSheet("background-color: black;")
         self.setCursor(Qt.CursorShape.ArrowCursor)
 
@@ -179,7 +179,7 @@ class _BreakWindow(QWidget):
             layout.addWidget(lb)
             return lb
 
-        label("BREAK REMINDER", "color: #888; font-size: 22px; letter-spacing: 6px;")
+        label(heading.upper(), "color: #888; font-size: 22px; letter-spacing: 6px;")
         layout.addSpacing(20)
         label(title, "color: white; font-size: 56px; font-weight: bold;")
         layout.addSpacing(10)
@@ -206,7 +206,7 @@ class _BreakWindow(QWidget):
 
         buttons = QHBoxLayout()
         buttons.addStretch(1)
-        done = QPushButton("Back to work  (Esc)")
+        done = QPushButton(f"{button}  (Esc)")
         done.setStyleSheet(BUTTON_STYLE)
         done.setCursor(Qt.CursorShape.PointingHandCursor)
         done.clicked.connect(reminder.close)
@@ -219,7 +219,7 @@ class _BreakWindow(QWidget):
 class BreakReminder(QObject):
     """Loads the picture and quote off the GUI thread, then blacks out every screen."""
 
-    _loaded = pyqtSignal(str, str, object, object)
+    _loaded = pyqtSignal(str, str, object, object, str, str)
 
     def __init__(self, is_blocked=None):
         super().__init__()
@@ -235,15 +235,17 @@ class BreakReminder(QObject):
     def is_open(self) -> bool:
         return bool(self.windows)
 
-    def show(self, title: str, message: str) -> None:
-        threading.Thread(target=self._worker, args=(title, message), daemon=True).start()
+    def show(self, title: str, message: str, heading: str = "Break reminder",
+             button: str = "Back to work") -> None:
+        threading.Thread(target=self._worker, args=(title, message, heading, button), daemon=True).start()
 
-    def _worker(self, title: str, message: str) -> None:
-        self._loaded.emit(title, message, fetch_picture(), fetch_quote())
+    def _worker(self, title: str, message: str, heading: str, button: str) -> None:
+        self._loaded.emit(title, message, fetch_picture(), fetch_quote(), heading, button)
 
-    def _on_loaded(self, title: str, message: str, picture: tuple[bytes, str] | None, quote) -> None:
+    def _on_loaded(self, title: str, message: str, picture: tuple[bytes, str] | None, quote,
+                   heading: str, button: str) -> None:
         if self._is_blocked is not None and self._is_blocked():
-            log.info("Skipping break reminder: a meeting reminder is on screen")
+            log.info("Skipping %s: a meeting reminder is on screen", heading.lower())
             return
         pixmap, credit = None, ""
         if picture:
@@ -256,7 +258,8 @@ class BreakReminder(QObject):
         primary = QGuiApplication.primaryScreen()
         target = None
         for screen in QGuiApplication.screens() or [primary]:
-            w = _BreakWindow(screen, screen is primary, self, title, message, pixmap, credit, quote)
+            w = _BreakWindow(screen, screen is primary, self, title, message, pixmap, credit, quote,
+                             heading, button)
             if screen is primary:
                 target = w
             self.windows.append(w)
